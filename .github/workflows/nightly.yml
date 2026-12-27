@@ -164,6 +164,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: firmware-ap
@@ -175,18 +176,30 @@ jobs:
           TAG="nightly-$(date -u +%Y%m%d)-${{ github.run_number }}"
           OLD=$(gh release list --limit 50 --json tagName,createdAt \
             --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | last | .tagName // ""')
+          LABEL=
+          if [ -n "$OLD" ] && gh release download "$OLD" -p sources.txt -O old-sources.txt; then
+            RC=0; bash scripts/security-notes.sh old-sources.txt release/sources.txt > security.md || RC=$?
+            case $RC in
+              0) LABEL=" - SECURITY FIXES" ;;
+              1) echo "No security fixes found for this access point since $OLD." > security.md ;;
+              *) echo "Could not check for security fixes; review the changes by hand." > security.md ;;
+            esac
+          else
+            echo "First nightly, nothing to compare with." > security.md
+          fi
           {
             echo "AP firmware for CMCC PZ-L8, OpenWrt 25.12 ($VER)."
             echo
             echo "**Automatic build, not tested on a router.** Back up your settings before flashing."
             echo "Flash \`openwrt-pz-l8-sysupgrade-ap.bin\` in LuCI: System > Backup / Flash Firmware."
+            echo; echo "### Security"; cat security.md
             if [ -n "$OLD" ] && gh release download "$OLD" -p packages.txt -O old.txt; then
               echo; echo "### Package changes since $OLD"; echo '```diff'
               diff -U0 old.txt release/packages.txt | grep -E '^[+-][^+-]' | head -200 || echo "none"
               echo '```'
             fi
           } > notes.md
-          gh release create "$TAG" release/* --prerelease --title "Nightly $(date -u +%F) ($VER)" \
+          gh release create "$TAG" release/* --prerelease --title "Nightly $(date -u +%F) ($VER)$LABEL" \
             --notes-file notes.md --target "${{ github.sha }}"
       - name: Remove old nightlies
         run: |
