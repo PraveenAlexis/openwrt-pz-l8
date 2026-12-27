@@ -431,16 +431,35 @@ apply_kernel_patches() {
     echo "=== Kernel patches installed ==="
 }
 
+# GitHub sometimes answers with a small error page. Without a checksum that page
+# ends up in the image as Wi-Fi calibration data, so retry and then stop.
+fetch_bdf() { # chip, destination, sha256
+    local url="https://github.com/openwrt/firmware_qca-wireless/raw/${BDF_COMMIT}/board-cmcc_pz-l8.$1"
+    local try
+    for try in 1 2 3 4 5; do
+        if curl -fsSL --connect-timeout 20 --max-time 120 -o "$2" "$url" &&
+            echo "$3  $2" | sha256sum -c - >/dev/null 2>&1; then
+            echo "$1 calibration data OK"
+            return 0
+        fi
+        echo "Attempt $try for $1 calibration data failed"
+        [ "$try" = 5 ] || sleep "${BDF_RETRY_DELAY:-$((try * 15))}"
+    done
+    rm -f "$2"
+    echo "::error::Could not download valid $1 calibration data"
+    return 1
+}
+
 download_bdf_files() {
     echo ""
     echo "=== Downloading BDF files for PZ-L8 WiFi ==="
     mkdir -p files/lib/firmware/ath11k/IPQ5018/hw1.0
     mkdir -p files/lib/firmware/ath11k/QCN6122/hw1.0
 
-    curl -L -o files/lib/firmware/ath11k/IPQ5018/hw1.0/board-2.bin \
-        "https://github.com/openwrt/firmware_qca-wireless/raw/${BDF_COMMIT}/board-cmcc_pz-l8.ipq5018"
-    curl -L -o files/lib/firmware/ath11k/QCN6122/hw1.0/board-2.bin \
-        "https://github.com/openwrt/firmware_qca-wireless/raw/${BDF_COMMIT}/board-cmcc_pz-l8.qcn6122"
+    fetch_bdf ipq5018 files/lib/firmware/ath11k/IPQ5018/hw1.0/board-2.bin \
+        0e9f2cd9fafbd3acde3422b20a3df87c4ad51ca113789a92ab6075651bc46155
+    fetch_bdf qcn6122 files/lib/firmware/ath11k/QCN6122/hw1.0/board-2.bin \
+        40e1d6fff8844d22a0d471dff4fe24144a709e40eac485e7fc55f8279c304b75
 
     echo "=== BDF files ==="
     ls -la files/lib/firmware/ath11k/IPQ5018/hw1.0/
