@@ -2,6 +2,10 @@
 
 [简体中文](README.zh-Hans.md)
 
+> **This fork** adds a nightly AP build ([nightly.yml](.github/workflows/nightly.yml)) from the OpenWrt 25.12 stable branch and its latest packages.
+> Images are checked for the FM25LS01 flash driver and Wi-Fi files, then published under Releases. They are not tested on hardware and never flashed automatically.
+> To include more packages, add `CONFIG_PACKAGE_<name>=y` to `variants/ap/build.config`.
+
 OpenWrt firmware with Wi-Fi support for CMCC PZ-L8 router, available in two variants:
 * **AP Mode** for access point deployment
 * **Router Mode** for main router usage

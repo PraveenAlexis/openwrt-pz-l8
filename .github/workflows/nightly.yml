@@ -1,0 +1,195 @@
+# Nightly AP firmware for CMCC PZ-L8.
+#
+# Rebuilds the AP image from the newest OpenWrt 25.12 (stable) and package feeds.
+# Nothing is published unless scripts/verify-image.sh passes, and nothing is
+# ever flashed automatically: install a release by hand via LuCI.
+name: Nightly AP firmware
+
+on:
+  schedule:
+    - cron: '17 20 * * *' # 01:47 in Sri Lanka
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Build even if nothing changed'
+        type: boolean
+        default: false
+
+concurrency:
+  group: nightly-ap
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BRANCH: openwrt-25.12
+  KEEP: 7
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.r.outputs.build }}
+      sha: ${{ steps.r.outputs.sha }}
+      key: ${{ steps.r.outputs.key }}
+      tools: ${{ steps.r.outputs.tools }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve sources and compare with the last nightly
+        id: r
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          head_of() { # url -> commit, with retries
+            local s
+            for _ in 1 2 3; do
+              s=$(git ls-remote "$1" "refs/heads/$BRANCH" | cut -f1) || s=
+              [ -n "$s" ] && { echo "$s"; return; }
+              sleep 10
+            done
+            echo "::error::Cannot resolve $BRANCH of $1" >&2; return 1
+          }
+          SHA=$(head_of https://github.com/openwrt/openwrt.git)
+          : > feeds.conf
+          for f in packages luci routing telephony video; do
+            c=$(head_of "https://github.com/openwrt/$f.git")
+            echo "src-git $f https://github.com/openwrt/$f.git^$c" >> feeds.conf
+          done
+          { echo "openwrt $SHA"; cat feeds.conf; } > sources.txt
+          cat sources.txt
+          KEY=$({ cat sources.txt; git ls-files variants/ap patches scripts build.sh .github/workflows/nightly.yml | sort | xargs sha256sum; } | sha256sum | cut -c1-64)
+          # Host tools are reusable only while tools/ and include/ are unchanged
+          TOOLS=$(gh api "repos/openwrt/openwrt/git/trees/$SHA" \
+            --jq '[.tree[] | select(.path=="tools" or .path=="include") | .sha[0:12]] | join("-")')
+          LAST=$(gh release list --limit 50 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | last | .tagName // ""')
+          OLD=
+          if [ -n "$LAST" ]; then
+            OLD=$(gh release download "$LAST" -p build-key.txt -O - || true)
+          fi
+          BUILD=true
+          if [ "$OLD" = "$KEY" ] && [ "$FORCE" != true ]; then
+            BUILD=false
+            echo "Nothing changed since $LAST, skipping." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          { echo "build=$BUILD"; echo "sha=$SHA"; echo "key=$KEY"; echo "tools=$TOOLS"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sources
+          path: |
+            feeds.conf
+            sources.txt
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources
+          path: sources
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            python3-setuptools python3-dev rsync swig unzip zlib1g-dev file wget \
+            curl jq device-tree-compiler ccache libelf-dev libdw-dev libiberty-dev zstd
+      - name: Cache compiler output
+        uses: actions/cache@v4
+        with:
+          path: openwrt/.ccache
+          key: nightly-ccache-${{ github.run_id }}
+          restore-keys: nightly-ccache-
+      - name: Cache source downloads
+        uses: actions/cache@v4
+        with:
+          path: openwrt/dl
+          key: nightly-dl-${{ needs.check.outputs.key }}
+          restore-keys: nightly-dl-
+      - name: Cache host tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            openwrt/staging_dir/host
+            openwrt/build_dir/host
+          key: nightly-tools-24.04-${{ needs.check.outputs.tools }}
+      - name: Build AP image
+        env:
+          OPENWRT_BRANCH: ${{ env.BRANCH }}
+          OPENWRT_SHA: ${{ needs.check.outputs.sha }}
+          BRANCH_PATCH_DIR: ${{ github.workspace }}/patches/openwrt-25.12
+          FEEDS_CONF: ${{ github.workspace }}/sources/feeds.conf
+          TOOLCHAIN_BASE: https://downloads.openwrt.org/releases/25.12-SNAPSHOT
+          CCACHE_MAX: 2G
+        run: bash build.sh -c on ap
+      - name: Verify image
+        run: bash scripts/verify-image.sh openwrt artifacts/ap | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash -eo pipefail {0}
+      - name: Collect release files
+        run: |
+          set -euo pipefail
+          mkdir release
+          cp artifacts/ap/*sysupgrade*.bin release/openwrt-pz-l8-sysupgrade-ap.bin
+          cp artifacts/ap/*.manifest release/packages.txt
+          cp sources/sources.txt release/
+          echo "${{ needs.check.outputs.key }}" > release/build-key.txt
+          (cd openwrt && ./scripts/getver.sh) > release/version.txt
+          (cd release && sha256sum openwrt-pz-l8-sysupgrade-ap.bin packages.txt > sha256sums)
+          ls -l release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-ap
+          path: release/
+          retention-days: 14
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-ap
+          path: release
+      - name: Publish release
+        run: |
+          set -euo pipefail
+          VER=$(cat release/version.txt)
+          TAG="nightly-$(date -u +%Y%m%d)-${{ github.run_number }}"
+          OLD=$(gh release list --limit 50 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | last | .tagName // ""')
+          {
+            echo "AP firmware for CMCC PZ-L8, OpenWrt 25.12 ($VER)."
+            echo
+            echo "**Automatic build, not tested on a router.** Back up your settings before flashing."
+            echo "Flash \`openwrt-pz-l8-sysupgrade-ap.bin\` in LuCI: System > Backup / Flash Firmware."
+            if [ -n "$OLD" ] && gh release download "$OLD" -p packages.txt -O old.txt; then
+              echo; echo "### Package changes since $OLD"; echo '```diff'
+              diff -U0 old.txt release/packages.txt | grep -E '^[+-][^+-]' | head -200 || echo "none"
+              echo '```'
+            fi
+          } > notes.md
+          gh release create "$TAG" release/* --prerelease --title "Nightly $(date -u +%F) ($VER)" \
+            --notes-file notes.md --target "${{ github.sha }}"
+      - name: Remove old nightlies
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq "[.[] | select(.tagName | startswith(\"nightly-\"))] | sort_by(.createdAt) | reverse | .[$KEEP:][].tagName" |
+          while read -r t; do gh release delete "$t" --yes --cleanup-tag; done

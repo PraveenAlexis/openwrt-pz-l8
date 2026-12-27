@@ -12,7 +12,7 @@
 #   - ccache and dl caches still use actions/cache (build acceleration only)
 #
 # Trigger deduplication:
-#   - push: only branch pushes (tags excluded); skipped if an open PR exists for the branch
+#   - push: disabled in this fork (nightly.yml builds the AP image)
 #   - pull_request: draft PRs are skipped entirely
 #   - paths-ignore: doc/metadata-only changes don't trigger CI (no build impact)
 #   - concurrency group uses branch name as additional safety net
@@ -24,16 +24,6 @@
 name: Build OpenWrt for CMCC PZ-L8
 
 on:
-  push:
-    branches: ['**']
-    paths-ignore:
-      - '**/*.md'
-      - '**/LICENSE'
-      - '**/LICENSE.*'
-      - '.gitignore'
-      - '.editorconfig'
-      - '.github/release-notes.md'
-      - 'docs/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:

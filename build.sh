@@ -51,8 +51,19 @@ fi
 PR_21495_SHA="bb1d6cf5472bf0a5e4ebe5f20bc03011122a5734"
 BDF_COMMIT="f7ad5fee1924efdb5d8b2d1bf95bd3867d22e701"
 OPENWRT_REPO="https://github.com/openwrt/openwrt.git"
-OPENWRT_BRANCH="main"
-OPENWRT_SHA="a5c5ca0666533a0af027e73f80fbc94f21be54c3"
+OPENWRT_BRANCH="${OPENWRT_BRANCH:-main}"
+OPENWRT_SHA="${OPENWRT_SHA:-a5c5ca0666533a0af027e73f80fbc94f21be54c3}"
+
+# Optional overrides, used by .github/workflows/nightly.yml:
+#   BRANCH_PATCH_DIR  apply these patches instead of fetching PR #21495
+#   FEEDS_CONF        feeds.conf to use (pins feeds to exact commits)
+#   TOOLCHAIN_BASE    download base that matches OPENWRT_BRANCH
+#   CCACHE_MAX        ccache size limit
+BRANCH_PATCH_DIR="${BRANCH_PATCH_DIR:-}"
+FEEDS_CONF="${FEEDS_CONF:-}"
+TOOLCHAIN_BASE="${TOOLCHAIN_BASE:-https://downloads.openwrt.org/snapshots}"
+CCACHE_MAX="${CCACHE_MAX:-10G}"
+
 
 # ── Defaults ─────────────────────────────────────────────────────────────
 VARIANTS="${DEFAULT_VARIANTS}"
@@ -250,7 +261,7 @@ setup_ccache() {
     # ccache; OpenWrt overrides it via CCACHE_DIR env var (set in rules.mk:354
     # to $(TOPDIR)/.ccache = openwrt/.ccache), which is what actions/cache
     # caches (see .github/workflows/build.yml "Cache ccache" step).
-    ccache --set-config=max_size=10G
+    ccache --set-config=max_size="$CCACHE_MAX"
     ccache --set-config=compression=true
     ccache -z
 
@@ -314,6 +325,18 @@ prepare_openwrt() {
     # Only touch tools/ (not the entire tree) to avoid side effects on other
     # build components.
     find tools -type f -exec touch -d '2020-01-01 00:00:00' {} +
+}
+
+apply_branch_patches() {
+    echo ""
+    echo "=== Applying branch patches from $BRANCH_PATCH_DIR ==="
+    for patch in "$BRANCH_PATCH_DIR"/*.patch; do
+        echo "--- Applying $(basename "$patch") ---"
+        git apply "$patch" || {
+            echo "::error::$(basename "$patch") no longer applies to $OPENWRT_BRANCH"
+            exit 1
+        }
+    done
 }
 
 merge_pr_21495() {
@@ -427,6 +450,9 @@ download_bdf_files() {
 update_feeds() {
     echo ""
     echo "=== Updating feeds ==="
+    if [ -n "$FEEDS_CONF" ]; then
+        cp "$FEEDS_CONF" feeds.conf
+    fi
     ./scripts/feeds update -a
     ./scripts/feeds install -a
 }
@@ -434,7 +460,7 @@ update_feeds() {
 download_toolchain() {
     echo ""
     echo "=== Trying precompiled toolchain ==="
-    TOOLCHAIN_URL="https://downloads.openwrt.org/snapshots/targets/${TARGET}/${SUBTARGET}/"
+    TOOLCHAIN_URL="${TOOLCHAIN_BASE}/targets/${TARGET}/${SUBTARGET}/"
     TOOLCHAIN_FILE=$(curl -sL "$TOOLCHAIN_URL" 2>/dev/null | grep -oP 'openwrt-toolchain[^"]+tar\.zst' | head -1)
 
     if [ -z "$TOOLCHAIN_FILE" ]; then
@@ -630,6 +656,7 @@ build_variants() {
         cp -v bin/targets/${TARGET}/${SUBTARGET}/*factory*.ubi "$ARTIFACT_DIR/" 2>/dev/null || true
         cp -v bin/targets/${TARGET}/${SUBTARGET}/*sysupgrade*.bin "$ARTIFACT_DIR/" 2>/dev/null || true
         cp -v bin/targets/${TARGET}/${SUBTARGET}/*initramfs*.itb "$ARTIFACT_DIR/" 2>/dev/null || true
+        cp -v bin/targets/${TARGET}/${SUBTARGET}/*.manifest "$ARTIFACT_DIR/" 2>/dev/null || true
         echo "--- Artifacts for $VARIANT ---"
         ls -lh "$ARTIFACT_DIR/"
 
@@ -661,7 +688,11 @@ main() {
     fi
 
     prepare_openwrt
-    merge_pr_21495
+    if [ -n "$BRANCH_PATCH_DIR" ]; then
+        apply_branch_patches
+    else
+        merge_pr_21495
+    fi
     apply_openwrt_patches
     apply_kernel_patches
     download_bdf_files
