@@ -27,8 +27,9 @@ check "AP first-boot setup" test -s "$ROOT/etc/uci-defaults/99-init-ap"
 for p in kmod-ath11k-smallbuffers kmod-ath11k-ahb ath11k-firmware-ipq5018-qcn6122 \
          wpad-mesh-mbedtls usteer luci-app-usteer luci-mod-admin-full \
          luci-app-package-manager luci-theme-footstrap \
-         uhttpd dropbear netifd; do
-    check "package $p" grep -q "^$p - " "$MAN"
+         uhttpd libustream-mbedtls px5g-mbedtls dropbear netifd; do
+    # Library names can carry an ABI number, such as libfoo21
+    check "package $p" grep -qE "^$p[0-9]* - " "$MAN"
 done
 # An access point must not hand out addresses on the main router's network
 for p in dnsmasq odhcpd firewall4; do
