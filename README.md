@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-Hans.md)
 
-> **This fork** adds nightly AP and router builds ([nightly.yml](.github/workflows/nightly.yml)) from the OpenWrt 25.12 stable branch and its latest packages.
+> **This fork** builds AP and router images ([nightly.yml](.github/workflows/nightly.yml)) from the OpenWrt 25.12 stable branch and its latest packages. It checks once a day and only builds when something in the images was updated.
 > Images are checked for the FM25LS01 flash driver and Wi-Fi files, then published under Releases. They are not tested on hardware and never flashed automatically.
 > To include more packages, add `CONFIG_PACKAGE_<name>=y` to `variants/ap/build.config` or `variants/router/build.config`.
 

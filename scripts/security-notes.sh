@@ -5,7 +5,7 @@
 set -uo pipefail
 WORDS='CVE-[0-9]{4}-[0-9]+|GHSA-|security|vulnerab|overflow|out-of-bounds|use-after-free|injection|XSS|traversal'
 # Components in the AP image; everything else is not installed on it.
-PARTS='hostapd|wpa|wifi-scripts|mac80211|ath11k|kernel|generic|qualcommax|uhttpd|ustream-ssl|mbedtls|dropbear|netifd|procd|ubus|ubox|libubox|rpcd|uci|ucode|jsonfilter|busybox|base-files|fstools|apk|ca-certificates|libiwinfo|iwinfo|iw|usteer|zlib|musl|toolchain|cgi-io|luci-base|luci-mod-[a-z]+|luci-app-(package-manager|usteer|wifihistory|statistics)|collectd|rrdtool1|luci-theme-(bootstrap|footstrap)'
+PARTS='hostapd|wpa|wifi-scripts|mac80211|ath11k|kernel|generic|qualcommax|uhttpd|ustream-ssl|mbedtls|dropbear|netifd|procd|ubus|ubox|libubox|rpcd|uci|ucode|jsonfilter|busybox|base-files|fstools|apk|ca-certificates|libiwinfo|iwinfo|iw|usteer|zlib|musl|toolchain|cgi-io|luci-base|luci-mod-[a-z]+|luci-app-(package-manager|usteer)|luci-theme-(bootstrap|footstrap)'
 # Extra components that only the router image has
 [ "${3:-ap}" = router ] && PARTS="$PARTS|dnsmasq|odhcpd|odhcp6c|firewall4|nftables|libnftnl|ppp|uclient|luci|luci-app-firewall|luci-proto-[a-z0-9]+"
 FOUND=1

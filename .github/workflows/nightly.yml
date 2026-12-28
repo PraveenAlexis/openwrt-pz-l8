@@ -1,9 +1,10 @@
-# Nightly AP and router firmware for CMCC PZ-L8.
+# AP and router firmware for CMCC PZ-L8, built when upstream updates it.
 #
-# Rebuilds both images from the newest OpenWrt 25.12 (stable) and package feeds.
+# Looks once a day for updates in OpenWrt 25.12 (stable) and its package feeds, and
+# builds only when a package, the kernel or a shared build file in the images changed.
 # Nothing is published unless scripts/verify-image.sh passes, and nothing is
 # ever flashed automatically: install a release by hand via LuCI.
-name: Nightly firmware
+name: Firmware updates
 
 on:
   schedule:
@@ -11,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Build even if nothing changed'
+        description: 'Build even if there are no updates'
         type: boolean
         default: false
 
@@ -37,7 +38,7 @@ jobs:
       tools: ${{ steps.r.outputs.tools }}
     steps:
       - uses: actions/checkout@v4
-      - name: Resolve sources and compare with the last nightly
+      - name: Look for updates since the last release
         id: r
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,21 +62,25 @@ jobs:
           done
           { echo "openwrt $SHA"; cat feeds.conf; } > sources.txt
           cat sources.txt
-          KEY=$({ cat sources.txt; git ls-files variants patches scripts build.sh .github/workflows/nightly.yml | sort | xargs sha256sum; } | sha256sum | cut -c1-64)
           # Host tools are reusable only while tools/ and include/ are unchanged
           TOOLS=$(gh api "repos/openwrt/openwrt/git/trees/$SHA" \
             --jq '[.tree[] | select(.path=="tools" or .path=="include") | .sha[0:12]] | join("-")')
           LAST=$(gh release list --limit 50 --json tagName,createdAt \
             --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | last | .tagName // ""')
-          OLD=
-          if [ -n "$LAST" ]; then
-            OLD=$(gh release download "$LAST" -p build-key.txt -O - || true)
-          fi
           BUILD=true
-          if [ "$OLD" = "$KEY" ] && [ "$FORCE" != true ]; then
-            BUILD=false
-            echo "Nothing changed since $LAST, skipping." >> "$GITHUB_STEP_SUMMARY"
+          WHY="No earlier release with a watch list"
+          if [ -n "$LAST" ] && gh release download "$LAST" -p watch.txt -p build-key.txt -p build-inputs.txt -D last; then
+            KEY=$(SOURCE_KEY_DETAILS=details.txt bash scripts/source-key.sh sources.txt last/watch.txt)
+            if [ "$(cat last/build-key.txt)" = "$KEY" ]; then
+              BUILD=false; WHY="Nothing in the images changed since $LAST"
+            else
+              WHY="Updates found since $LAST"
+              diff last/build-inputs.txt details.txt | grep '^>' | cut -d' ' -f2-3 | sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY" || true
+            fi
           fi
+          if [ "$FORCE" = true ]; then BUILD=true; WHY="Started by hand with force"; fi
+          echo "$WHY (build: $BUILD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          KEY=$(sha256sum sources.txt | cut -c1-64) # only names the download cache
           { echo "build=$BUILD"; echo "sha=$SHA"; echo "key=$KEY"; echo "tools=$TOOLS"; } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
@@ -157,6 +162,9 @@ jobs:
           cp sources/sources.txt release/
           (cd openwrt && ./scripts/getver.sh) > release/version.txt
           (cd release && sha256sum openwrt-pz-l8-sysupgrade-$V.bin $PKG > sha256sums-$V)
+          # If the sources cannot be listed, watch everything rather than miss an update
+          bash scripts/watch-list.sh openwrt release/$PKG > release/watch-$V.txt ||
+            printf '%s .\n' openwrt packages luci routing telephony video > release/watch-$V.txt
           ls -l release
       - uses: actions/upload-artifact@v4
         with:
@@ -183,7 +191,7 @@ jobs:
       - name: Publish release
         run: |
           bash scripts/publish-nightly.sh downloads "nightly-$(date -u +%Y%m%d)-${{ github.run_number }}" \
-            "${{ github.sha }}" "${{ needs.check.outputs.key }}"
+            "${{ github.sha }}"
       - name: Remove old nightlies
         run: |
           gh release list --limit 100 --json tagName,createdAt \

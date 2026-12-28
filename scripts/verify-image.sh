@@ -12,7 +12,7 @@ one() { local f; for f in "$@"; do [ -e "$f" ] && { echo "$f"; return; }; done; 
 COMMON="kmod-ath11k-smallbuffers kmod-ath11k-ahb ath11k-firmware-ipq5018-qcn6122
         luci-mod-admin-full uhttpd libustream-mbedtls px5g-mbedtls dropbear netifd"
 case "$VARIANT" in
-    ap)     NEED="$COMMON wpad-mesh-mbedtls usteer luci-app-usteer luci-app-package-manager luci-theme-footstrap luci-app-wifihistory luci-app-statistics collectd-mod-iwinfo" ;;
+    ap)     NEED="$COMMON wpad-mesh-mbedtls usteer luci-app-usteer luci-app-package-manager luci-theme-footstrap" ;;
     router) NEED="$COMMON wpad-basic-mbedtls luci dnsmasq odhcpd-ipv6only odhcp6c firewall4 luci-app-firewall ppp ppp-mod-pppoe" ;;
     *)      bad "Unknown variant '$VARIANT', expected ap or router"; exit 1 ;;
 esac
