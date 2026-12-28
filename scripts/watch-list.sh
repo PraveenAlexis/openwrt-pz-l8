@@ -7,7 +7,8 @@ OW="$(cd "$1" && pwd -P)"; MAN="$2"; INFO="$OW/tmp/.packageinfo"
 
 # Shared by every package and by the kernel
 printf 'openwrt %s\n' config include rules.mk toolchain package/Makefile \
-    target/Makefile target/linux/Makefile target/linux/generic target/linux/qualcommax
+    target/Makefile target/linux/Makefile target/linux/generic target/linux/qualcommax \
+    package/kernel/linux
 echo "luci luci.mk"
 
 # Makefiles of the installed packages and of what they are built against
@@ -18,6 +19,7 @@ awk -v man="$MAN" '
     /^Package: /         { pkg = $2; src[pkg] = mk; if (pkg in want) hit[pkg] = mk; next }
     /^ABI-Version: /     { if ((pkg $2) in want) hit[pkg $2] = src[pkg]; next }
     END {
+        delete want["kernel"] # the kernel itself is not listed there; watched above
         for (p in want) {
             if (!(p in hit)) { print "UNKNOWN " p; continue }
             out[hit[p]] = 1
