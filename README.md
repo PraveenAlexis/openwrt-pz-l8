@@ -1,14 +1,40 @@
 # OpenWrt Firmware for CMCC PZ-L8
 
-[简体中文](README.zh-Hans.md)
+OpenWrt firmware with Wi-Fi support for the CMCC PZ-L8, in two versions:
+* **AP mode** for an access point behind another router
+* **Router mode** for a main router connected to the internet
 
-> **This fork** builds AP and router images ([nightly.yml](.github/workflows/nightly.yml)) from the OpenWrt 25.12 stable branch and its latest packages. It checks once a day and only builds when something in the images was updated.
-> Images are checked for the FM25LS01 flash driver and Wi-Fi files, then published under Releases. They are not tested on hardware and never flashed automatically.
-> To include more packages, add `CONFIG_PACKAGE_<name>=y` to `variants/ap/build.config` or `variants/router/build.config`.
+## Credits
 
-OpenWrt firmware with Wi-Fi support for CMCC PZ-L8 router, available in two variants:
-* **AP Mode** for access point deployment
-* **Router Mode** for main router usage
+This is a fork of **[openwrt-pz-l8](https://github.com/CrazyBoyFeng/openwrt-pz-l8)** by **[CrazyBoyFeng](https://github.com/CrazyBoyFeng)**, who created the original project: the build script, the AP and router versions, and the PZ-L8 patches and their documentation. Thank you!
+
+This fork adds automatic builds from the OpenWrt 25.12 stable branch, image checks and security notes.
+
+Thanks also to the authors of the work that both projects build on: [OpenWrt](https://openwrt.org), the PZ-L8 pull requests [#20681](https://github.com/openwrt/openwrt/pull/20681) and [#21495](https://github.com/openwrt/openwrt/pull/21495), the [Wi-Fi board data](https://github.com/openwrt/firmware_qca-wireless/pull/106), and [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) for the flash chip support.
+
+## Download
+
+Get the newest build from **[Latest release](https://github.com/PraveenAlexis/openwrt-pz-l8/releases/latest)**:
+
+| Use the PZ-L8 as | File |
+|---|---|
+| **Access point** behind another router | `openwrt-pz-l8-sysupgrade-ap.bin` |
+| **Main router** connected to the internet | `openwrt-pz-l8-sysupgrade-router.bin` |
+
+> **Do not flash the router file on an access point.** It starts a DHCP server and firewall that can disrupt your network.
+
+These files upgrade a device that already runs OpenWrt. This fork does not publish the `factory.ubi` and `initramfs.itb` images needed to replace the stock firmware. Get those from the [original project](https://github.com/CrazyBoyFeng/openwrt-pz-l8/releases) or build them yourself.
+
+## Automatic Builds
+
+The [Firmware updates](.github/workflows/nightly.yml) workflow checks OpenWrt 25.12 once a day. It builds only when something in the images was updated, or when this repository's build files change.
+
+- Each build is checked for the FM25LS01 flash driver, the Wi-Fi files and the right packages before it is published.
+- The newest build is marked **Latest**. The last 7 are kept.
+- Releases with security-related updates have **SECURITY FIXES** in the title.
+- Builds are not tested on a device and are never installed automatically. Back up your settings before upgrading.
+
+To include more packages, add `CONFIG_PACKAGE_<name>=y` to `variants/ap/build.config` or `variants/router/build.config`.
 
 ## Firmware Variants
 
@@ -30,7 +56,7 @@ OpenWrt firmware with Wi-Fi support for CMCC PZ-L8 router, available in two vari
 | SoC | Qualcomm IPQ5018 (Dual-core Cortex-A53) |
 | RAM | 256MB |
 | Flash | 128MB NAND |
-| WiFi 2.4GHz | IPQ5018 (SoC build-in) |
+| WiFi 2.4GHz | IPQ5018 (SoC built-in) |
 | WiFi 5GHz | QCN6102 |
 | Ethernet | 4x Gigabit (lan1, lan2, lan3, wan) |
 
@@ -74,10 +100,6 @@ Full-featured router firmware with WAN/LAN separation, firewall, and PPPoE suppo
 - **LAN IP**: 192.168.1.1
 - **DHCP**: Enabled on LAN
 
-## Download
-
-Download from [Releases](https://github.com/CrazyBoyFeng/openwrt-pz-l8/releases) or [Actions artifacts](https://github.com/CrazyBoyFeng/openwrt-pz-l8/actions).
-
 ---
 
 ## Building Locally
@@ -95,7 +117,7 @@ No GitHub account required. The `build.sh` script automates the same steps as th
 ### Quick Start
 
 ```bash
-git clone https://github.com/CrazyBoyFeng/openwrt-pz-l8.git
+git clone https://github.com/PraveenAlexis/openwrt-pz-l8.git
 cd openwrt-pz-l8
 
 # Build all variants (router + ap)
@@ -140,7 +162,7 @@ Artifacts are placed in `artifacts/<variant>/`.
 
 1. Navigate to **System** → **Backup / Flash Firmware**
 2. Under "Flash new firmware image", click **Choose File**
-3. Select the `sysupgrade.bin` file
+3. Select `openwrt-pz-l8-sysupgrade-ap.bin` or `openwrt-pz-l8-sysupgrade-router.bin`
 4. Click **Upload** and confirm the flash
 5. Wait for the device to reboot (approximately 2-3 minutes)
 
@@ -148,20 +170,20 @@ Artifacts are placed in `artifacts/<variant>/`.
 
 ```bash
 # Transfer firmware to device
-scp openwrt-qualcommax-ipq50xx-cmcc_pz-l8-squashfs-sysupgrade.bin root@[device-ip]:/tmp/
+scp openwrt-pz-l8-sysupgrade-ap.bin root@[device-ip]:/tmp/
 
 # Flash firmware
 ssh root@[device-ip]
-sysupgrade -n /tmp/openwrt-qualcommax-ipq50xx-cmcc_pz-l8-squashfs-sysupgrade.bin
+sysupgrade /tmp/openwrt-pz-l8-sysupgrade-ap.bin
 ```
 
-The `-n` flag will not preserve configuration files. Omit it to keep your current settings.
+This keeps your settings. Add `-n` to reset them, which you should do when switching between AP and router mode.
 
 ---
 
 ## Installing Language Packs
 
-The firmware comes with English as the default language.
+The firmware comes with English as the default language. The packages below add Chinese; for another language, replace `zh-cn` with its code.
 
 ### Via LuCI
 
@@ -212,7 +234,7 @@ The ImmortalWrt patch has been verified against the [FM25LS01 datasheet](https:/
 #### Patched ECC
 
 The FM25LS01 specifies 1-bit on-die ECC per 512 bytes.  
-However, the U-Boot bootloader (Qualcomm QPIC NAND controller) writes NAND data with 8-bit ECC, which is incompatible with the the Linux `qcom_snand` controller driver. This results in `ubiattach` failures (error `-74 EUCLEAN`) and device bricks after flashing.  
+However, the U-Boot bootloader (Qualcomm QPIC NAND controller) writes NAND data with 8-bit ECC, which is incompatible with the Linux `qcom_snand` controller driver. This results in `ubiattach` failures (error `-74 EUCLEAN`) and device bricks after flashing.  
 Therefore, the patch declares `NAND_ECCREQ(8, 512)` to match U-Boot's behavior. This is a device-specific workaround for the `qcom_snand` driver's inability to reconcile the chip's on-die ECC specification with the controller's actual ECC strength.  
 A better solution would be to submit a patch to the Linux `qcom_snand` controller driver so that it can handle ECC strength independently of the chip's `NAND_ECCREQ` declaration.
 
@@ -246,9 +268,16 @@ patches/
     440-v6.12-mtd-spinand-add-support-for-FudanMicro-FM25LS01.patch    # FM25LS01 SPI NAND support for V2 hardware (affects compilation)
   openwrt/
     001-pz-l8-caldata.patch        # PZ-L8 ath11k caldata entries (affects rootfs only)
+  openwrt-25.12/
+    000-pr21495-ath11k-smallbuffers.patch    # Wi-Fi memory use, adapted for OpenWrt 25.12
+scripts/
+  watch-list.sh                  # Lists the upstream folders the images are made from
+  source-key.sh                  # Detects changes in those folders
+  verify-image.sh                # Checks an image before it is published
+  security-notes.sh              # Finds security-related updates
+  publish-nightly.sh             # Publishes the release
 .github/
-  workflows/build.yml           # CI build workflow (calls build.sh)
-  release-notes.md              # Release notes template
+  workflows/nightly.yml         # Checks for updates, builds, verifies and publishes
 ```
 
 ### Custom Variant
@@ -257,7 +286,7 @@ To add a new build variant (e.g., "Server" mode):
 
 1. Create `variants/server/build.config` with the desired packages (copy an existing config as template)
 2. Create `variants/server/etc/uci-defaults/` with any first-boot scripts
-3. No other changes needed — `build.sh` auto-discovers variants by scanning `variants/*/build.config`
+3. `build.sh` finds the new variant by itself. To also build it on GitHub, add it to `nightly.yml`, `scripts/verify-image.sh` and `scripts/publish-nightly.sh`
 
 ---
 
@@ -312,6 +341,6 @@ free -m
 
 ## License
 
-This project is licensed under the same terms as OpenWrt. OpenWrt is composed of many components that are licensed under various open source licenses, including GPL-2.0, GPL-2.0+, LGPL-2.1, MIT, ISC, and BSD licenses. See individual packages for specific license information.
+The original project is by [CrazyBoyFeng](https://github.com/CrazyBoyFeng/openwrt-pz-l8). This project is licensed under the same terms as OpenWrt. OpenWrt is composed of many components that are licensed under various open source licenses, including GPL-2.0, GPL-2.0+, LGPL-2.1, MIT, ISC, and BSD licenses. See individual packages for specific license information.
 
 For more information about OpenWrt licensing, see: https://openwrt.org/docs/guide-developer/license

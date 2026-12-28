@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish the images that passed verification as one prerelease.
+# Publish the images that passed verification as one release, marked Latest.
 # Usage: publish-nightly.sh <downloads-dir> <tag> <commit>   (needs gh)
 # <downloads-dir> holds firmware-ap/ and, if that build passed, firmware-router/.
 # DRY_RUN=1 writes release/ and notes.md without publishing.
@@ -80,4 +80,4 @@ case "$FIXES" in
 esac
 TITLE="Firmware $(date -u +%F) ($VER)$LABEL"
 if [ -n "${DRY_RUN:-}" ]; then echo "DRY RUN: $TAG | $TITLE"; exit 0; fi
-gh release create "$TAG" release/* --prerelease --title "$TITLE" --notes-file notes.md --target "$COMMIT"
+gh release create "$TAG" release/* --latest --title "$TITLE" --notes-file notes.md --target "$COMMIT"

@@ -3,7 +3,7 @@
 #
 # Shared by both local and CI builds:
 #   - Local:  run directly with ./build.sh
-#   - CI:     called by .github/workflows/build.yml (uses -k for pre-checked-out tree)
+#   - CI:     called by .github/workflows/nightly.yml
 #
 # Prerequisites:
 #   - Linux (Debian/Ubuntu, Fedora, Arch) or macOS
@@ -30,7 +30,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$SCRIPT_DIR"
 
-# ── Configuration (must match .github/workflows/build.yml) ──────────────
+# ── Configuration (CI overrides these in nightly.yml) ──────────────
 TARGET="qualcommax"
 SUBTARGET="ipq50xx"
 DEVICE="cmcc_pz-l8"
@@ -260,7 +260,7 @@ setup_ccache() {
     # settings apply to both. The cache_dir setting here only affects system
     # ccache; OpenWrt overrides it via CCACHE_DIR env var (set in rules.mk:354
     # to $(TOPDIR)/.ccache = openwrt/.ccache), which is what actions/cache
-    # caches (see .github/workflows/build.yml "Cache ccache" step).
+    # caches (see .github/workflows/nightly.yml "Cache compiler output" step).
     ccache --set-config=max_size="$CCACHE_MAX"
     ccache --set-config=compression=true
     ccache -z
