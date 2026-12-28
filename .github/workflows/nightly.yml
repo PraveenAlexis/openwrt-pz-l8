@@ -69,7 +69,9 @@ jobs:
             --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | last | .tagName // ""')
           BUILD=true
           WHY="No earlier release with a watch list"
-          if [ -n "$LAST" ] && gh release download "$LAST" -p watch.txt -p build-key.txt -p build-inputs.txt -D last; then
+          # gh succeeds when only some of the files exist, so check for them
+          [ -z "$LAST" ] || gh release download "$LAST" -p watch.txt -p build-key.txt -p build-inputs.txt -D last || true
+          if [ -s last/watch.txt ] && [ -s last/build-key.txt ] && [ -s last/build-inputs.txt ]; then
             KEY=$(SOURCE_KEY_DETAILS=details.txt bash scripts/source-key.sh sources.txt last/watch.txt)
             if [ "$(cat last/build-key.txt)" = "$KEY" ]; then
               BUILD=false; WHY="Nothing in the images changed since $LAST"
