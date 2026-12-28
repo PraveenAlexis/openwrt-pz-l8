@@ -8,7 +8,7 @@ name: Firmware updates
 
 on:
   schedule:
-    - cron: '17 20 * * *' # 01:47 in Sri Lanka
+    - cron: '30 18 * * *' # 00:00 IST (UTC+5:30)
   workflow_dispatch:
     inputs:
       force:
