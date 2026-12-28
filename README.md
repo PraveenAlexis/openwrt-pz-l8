@@ -1,8 +1,8 @@
 # OpenWrt Firmware for CMCC PZ-L8
 
 <p align="center">
-  <a href="https://www.fenvi.com/product_detail_68.html"><img src="https://www.fenvi.com/upload/product/20260325/ad794f30aa12338eaa439829151c19fa.jpg" alt="White Wi-Fi 6 AX3000 router with four antennas" width="360"></a><br>
-  <sub>Picture: <a href="https://www.fenvi.com/product_detail_68.html">Fenvi WiFi6 AX3000 Router</a>, © Fenvi. This firmware is made for the CMCC PZ-L8 only.</sub>
+  <img src="docs/router.svg" alt="Drawing of a white Wi-Fi router with four antennas" width="360"><br>
+  <sub>Illustration only. This firmware is made for the CMCC PZ-L8 only.</sub>
 </p>
 
 OpenWrt firmware with Wi-Fi support for the CMCC PZ-L8, in two versions:
