@@ -31,6 +31,7 @@ The [Firmware updates](.github/workflows/nightly.yml) workflow checks OpenWrt 25
 
 - Each build is checked for the FM25LS01 flash driver, the Wi-Fi files and the right packages before it is published.
 - The newest build is marked **Latest**. The last 7 are kept.
+- The repository owner gets a GitHub notification for each new release.
 - Releases with security-related updates have **SECURITY FIXES** in the title.
 - Builds are not tested on a device and are never installed automatically. Back up your settings before upgrading.
 
@@ -276,6 +277,7 @@ scripts/
   verify-image.sh                # Checks an image before it is published
   security-notes.sh              # Finds security-related updates
   publish-nightly.sh             # Publishes the release
+  notify-release.sh              # Notifies the owner about a new release
 .github/
   workflows/nightly.yml         # Checks for updates, builds, verifies and publishes
 ```

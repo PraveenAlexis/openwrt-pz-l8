@@ -192,8 +192,13 @@ jobs:
           path: downloads
       - name: Publish release
         run: |
-          bash scripts/publish-nightly.sh downloads "nightly-$(date -u +%Y%m%d)-${{ github.run_number }}" \
-            "${{ github.sha }}"
+          TAG="nightly-$(date -u +%Y%m%d)-${{ github.run_number }}"
+          bash scripts/publish-nightly.sh downloads "$TAG" "${{ github.sha }}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Notify owner
+        run: |
+          bash scripts/notify-release.sh "$TAG" "${{ github.sha }}" "${{ github.repository_owner }}" ||
+            echo "::warning::Released $TAG, but the notification could not be posted"
       - name: Remove old nightlies
         run: |
           gh release list --limit 100 --json tagName,createdAt \
