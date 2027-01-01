@@ -44,8 +44,18 @@ security() { # variant
 changes() { # packages file
     $HAVE_OLD && gh release download "$OLD" -p "$1" -O "old-$1" 2>/dev/null || { echo "Nothing to compare with."; return; }
     echo '```diff'
-    diff -U0 "old-$1" "release/$1" | grep -E '^[+-][^+-]' | head -200 || echo none
+    { diff -U0 "old-$1" "release/$1" || true; } | { grep -E '^[+-][^+-]' || echo none; } | head -200
     echo '```'
+}
+
+changelog() {
+    if ! $HAVE_OLD; then echo "First release, nothing to compare with."; return; fi
+    local repo="${GH_REPO:-}" old= ap=
+    [ -z "$repo" ] || old=$(gh api "repos/$repo/commits/$OLD" --jq .sha) || old=
+    if $ROUTER; then ap="$IN/firmware-ap/watch-ap.txt"; fi
+    OWN_REPO="$repo" OWN_OLD="$old" OWN_NEW="$COMMIT" bash "$HERE/changelog.sh" \
+        old-sources.txt release/sources.txt release/watch.txt ${ap:+"$ap"} ||
+        echo "Could not list the changes this time; see the package changes below."
 }
 
 security ap > security-ap.md
@@ -69,6 +79,7 @@ if $ROUTER; then security router > security-router.md; fi
     echo "**Automatic build, not tested on a router.** Back up your settings before flashing in LuCI: System > Backup / Flash Firmware."
     echo; echo "### Security: access point"; cat security-ap.md
     if $ROUTER; then echo; echo "### Security: router"; cat security-router.md; fi
+    echo; echo "### Change log${OLD:+ since $OLD}"; changelog
     echo; echo "### Package changes: access point"; changes packages.txt
     if $ROUTER; then echo; echo "### Package changes: router"; changes packages-router.txt; fi
 } > notes.md

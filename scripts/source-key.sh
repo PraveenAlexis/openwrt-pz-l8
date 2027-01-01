@@ -25,6 +25,8 @@ for repo in $(cut -d' ' -f1 "$WATCH" | sort -u); do
         echo "$repo $path $(git -C "$TMP/$repo" rev-parse -q --verify "$spec" || echo missing)"
     done >> "$TMP/details"
 done
-(cd "$HERE" && git ls-files variants patches scripts build.sh .github/workflows/nightly.yml | sort | xargs sha256sum) >> "$TMP/details"
+# Scripts that only write the release page do not change the images
+PAGE="^scripts/(publish-nightly|notify-release|security-notes|changelog)\.sh$"
+(cd "$HERE" && git ls-files variants patches scripts build.sh .github/workflows/nightly.yml | grep -vE "$PAGE" | sort | xargs sha256sum) >> "$TMP/details"
 if [ -n "${SOURCE_KEY_DETAILS:-}" ]; then cp "$TMP/details" "$SOURCE_KEY_DETAILS"; fi
 sha256sum < "$TMP/details" | cut -c1-64
