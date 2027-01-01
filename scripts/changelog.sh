@@ -3,7 +3,8 @@
 # Usage: changelog.sh <old-sources.txt> <new-sources.txt> <watch.txt> [<watch-ap.txt>]   (needs gh)
 # With <watch-ap.txt>, commits that only affect the router image are marked.
 # OWN_REPO, OWN_OLD and OWN_NEW also list changes to this repository's build files.
-# Prints markdown. Exit 0 = listed or nothing changed, 2 = could not check.
+# SECURITY_WORDS and SECURITY_TITLES (used by security-notes.sh) keep only matching commits.
+# Prints markdown. Exit 0 = listed or nothing changed, 1 = no match, 2 = could not check.
 set -uo pipefail
 OLD="$1"; NEW="$2"; WATCH="$3"; AP="${4:-}"
 MAX=100
@@ -13,6 +14,11 @@ sha() { sed -nE "s#^(src-git )?$2 (.*\^)?([0-9a-f]{40})\$#\3#p" "$1"; }
 paths() { grep "^$2 " "$1" | cut -d' ' -f2-; }
 # Keep GitHub from turning names and numbers in commit titles into links or HTML
 clean() { sed -E 's/&/\&amp;/g; s/</\&lt;/g; s/([@#])/\1<!-- -->/g; s/([][*_`|\\])/\\\1/g'; }
+
+# Keep commits whose text matches SECURITY_WORDS or whose title matches SECURITY_TITLES
+only_security() {
+    grep -iE -e "$SECURITY_WORDS" -e "^[0-9a-f]+	($SECURITY_TITLES)"
+}
 
 section() { # title owner/repo old new file-with-paths [file-with-ap-paths]
     local title="$1" repo="$2" a="$3" b="$4" n total dir="$TMP/git-${2//\//-}" try
@@ -29,7 +35,13 @@ section() { # title owner/repo old new file-with-paths [file-with-ap-paths]
     local all ap=
     mapfile -t all < "$5"
     [ ${#all[@]} -gt 0 ] || return 0
-    git -C "$dir" log --no-merges --no-renames --format='%H%x09%s' "$a..$b" -- "${all[@]}" > "$TMP/log" || return 2
+    git -C "$dir" log --no-merges --no-renames --format='%H%x09%s%x09%B%x00' "$a..$b" -- "${all[@]}" > "$TMP/raw" || return 2
+    tr '\n' ' ' < "$TMP/raw" | tr '\0' '\n' | sed 's/^ //; /^$/d' > "$TMP/full"
+    if [ -n "${SECURITY_WORDS:-}" ]; then
+        only_security < "$TMP/full" > "$TMP/match"; [ $? -le 1 ] || return 2 # 1 = no match
+        mv "$TMP/match" "$TMP/full"
+    fi
+    cut -f1,2 "$TMP/full" > "$TMP/log"
     [ -s "$TMP/log" ] || return 0
     if [ -n "${6:-}" ]; then
         mapfile -t ap < "$6"
@@ -37,7 +49,7 @@ section() { # title owner/repo old new file-with-paths [file-with-ap-paths]
         [ -s "$6" ] && { git -C "$dir" log --no-merges --no-renames --format=%H "$a..$b" -- "${ap[@]}" > "$TMP/ap" || return 2; }
     fi
     total=$(wc -l < "$TMP/log")
-    echo; echo "**$title**"; echo
+    [ -n "${SECURITY_WORDS:-}" ] || { echo; echo "**$title**"; echo; }
     head -n "$MAX" "$TMP/log" | while IFS=$'\t' read -r h s; do
         note=
         if [ -n "${6:-}" ] && ! grep -q "$h" "$TMP/ap"; then note=" *(router only)*"; fi
@@ -61,4 +73,6 @@ if [ -n "${OWN_REPO:-}" ] && [ -n "${OWN_OLD:-}" ] && [ -n "${OWN_NEW:-}" ]; the
         ':!scripts/notify-release.sh' ':!scripts/security-notes.sh' ':!scripts/changelog.sh' > "$TMP/all"
     section "Build setup (this project)" "$OWN_REPO" "$OWN_OLD" "$OWN_NEW" "$TMP/all" >> "$TMP/out" || exit 2
 fi
-if [ -s "$TMP/out" ]; then cat "$TMP/out"; else echo "No changes that affect the images."; fi
+if [ -s "$TMP/out" ]; then cat "$TMP/out"; exit 0; fi
+[ -z "${SECURITY_WORDS:-}" ] || exit 1
+echo "No changes that affect the images."

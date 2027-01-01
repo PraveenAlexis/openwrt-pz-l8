@@ -30,15 +30,15 @@ OLD=$(gh release list --limit 50 --json tagName,createdAt \
 HAVE_OLD=false
 [ -n "$OLD" ] && gh release download "$OLD" -p sources.txt -O old-sources.txt && HAVE_OLD=true
 
-FIXES=
+FIXES= UNCHECKED=false
 security() { # variant
     if ! $HAVE_OLD; then echo "First release, nothing to compare with."; return; fi
     local rc=0 out
-    out=$(bash "$HERE/security-notes.sh" old-sources.txt release/sources.txt "$1") || rc=$?
+    out=$(bash "$HERE/security-notes.sh" old-sources.txt release/sources.txt "$IN/firmware-$1/watch-$1.txt") || rc=$?
     case $rc in
         0) echo "$out"; FIXES="$FIXES $1" ;;
-        1) echo "No security fixes found since $OLD." ;;
-        *) echo "Could not check for security fixes; review the changes by hand." ;;
+        1) echo "None flagged since $OLD. This is an automatic check that can miss things, so see the change log too." ;;
+        *) echo "Could not check for security fixes; review the changes by hand."; UNCHECKED=true ;;
     esac
 }
 changes() { # packages file
@@ -87,7 +87,7 @@ if $ROUTER; then security router > security-router.md; fi
 case "$FIXES" in
     *ap*)     LABEL=" - SECURITY FIXES" ;;
     *router*) LABEL=" - ROUTER SECURITY FIXES" ;;
-    *)        LABEL= ;;
+    *)        LABEL=; if $UNCHECKED; then LABEL=" - SECURITY NOT CHECKED"; fi ;;
 esac
 TITLE="Firmware $(date -u +%F) ($VER)$LABEL"
 if [ -n "${DRY_RUN:-}" ]; then echo "DRY RUN: $TAG | $TITLE"; exit 0; fi

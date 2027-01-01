@@ -10,6 +10,7 @@ URL="https://github.com/$GH_REPO/releases"
 case "$TITLE" in
     *" - SECURITY FIXES")        SAY="**It has security fixes for the access point. Install it soon.**" ;;
     *" - ROUTER SECURITY FIXES") SAY="It has security fixes for the router image only." ;;
+    *" - SECURITY NOT CHECKED")  SAY="**The security check could not run.** See the change log in the release notes." ;;
     *)                           SAY="No security fixes were flagged. See the release notes for what changed." ;;
 esac
 BODY="@$OWNER New firmware image: [$TITLE]($URL/tag/$TAG)
